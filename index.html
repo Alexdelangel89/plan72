@@ -405,8 +405,7 @@ let sb=null, user=null, cfg=null, cur=ymd(new Date()), day=blank(), loaded=false
 
 /* ---------- boot ---------- */
 async function getCfg(){
-  try{const c=JSON.parse(localStorage.getItem('p72cfg')||'null');if(c&&c.anon){fetchCfg();return c}}catch(e){}
-  return await fetchCfg();
+  try{return await fetchCfg()}catch(e){const c=JSON.parse(localStorage.getItem('p72cfg')||'null');if(c&&c.anon)return c;throw e}
 }
 async function fetchCfg(){const r=await fetch(FN+'tick',{method:'POST',headers:{'content-type':'application/json'},body:'{"kind":"config"}'});const c=await r.json();try{localStorage.setItem('p72cfg',JSON.stringify(c))}catch(e){};return c}
 async function boot(){
@@ -626,8 +625,11 @@ const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigat
 function b64u(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))}
 async function pushState(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)){$('pushst').textContent=isIOS()&&!isStandalone()?'En iPhone: primero instálala en tu pantalla de inicio (abajo) y ábrela desde el ícono.':'Este navegador no soporta notificaciones.';$('pushgo').hidden=true;return}
-  const reg=await navigator.serviceWorker.ready;const s=await reg.pushManager.getSubscription();
-  if(s&&Notification.permission==='granted'){$('pushst').textContent='Activadas en este celular. Plan 4:28 am, frases cada 3 h, check-in domingo.';$('pushgo').textContent='Probar';$('pushgo').dataset.on='1'}
+  const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+  if(s&&Notification.permission==='granted'){
+    try{const cur=s.options&&s.options.applicationServerKey?btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):null;
+      if(cfg&&cfg.key&&cur!==cfg.key){await s.unsubscribe();s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(cfg.key)})}
+      const j=s.toJSON();await sb.from('push_subs').upsert({endpoint:j.endpoint,sub:j})}catch(e){}$('pushst').textContent='Activadas en este celular. Plan 4:28 am, frases cada 3 h, check-in domingo.';$('pushgo').textContent='Probar';$('pushgo').dataset.on='1'}
   else if(Notification.permission==='denied'){$('pushst').textContent='Bloqueadas. Actívalas en los ajustes del celular para Plan 72.';$('pushgo').hidden=true}
 }
 $('pushgo').onclick=async()=>{
