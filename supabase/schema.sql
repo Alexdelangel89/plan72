@@ -50,6 +50,9 @@ revoke all on public.app_secrets from anon, authenticated;
 grant select, insert, update, delete on public.days, public.checkins, public.push_subs to authenticated;
 grant select on public.feed to authenticated;
 grant usage, select on sequence public.checkins_id_seq to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
 
 -- Solo una cuenta: después del primer registro, nadie más puede crear cuenta
 create or replace function public.only_one_user() returns trigger
