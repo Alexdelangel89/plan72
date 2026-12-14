@@ -49,26 +49,17 @@ function planText() {
   return { title, body };
 }
 
-const TEMAS: Record<number, string> = {
-  7: "ya entrenó mientras otros dormían; el día se gana temprano; disciplina como estilo de vida",
-  10: "trabajo y dinero: hambre de crecer, enfoque, nadie va a construir su empresa por él; lo hace por su familia",
-  13: "la comida: no romper la dieta, por su salud (triglicéridos altos), por sus hijas, por verlas crecer; el antojo dura 10 minutos y el arrepentimiento todo el día; gratitud a Dios por lo que tiene en el plato",
-  16: "la hora del impulso: el pan, la botana, el 'nomás tantito'; cortar el impulso en seco; seguir trabajando y facturando",
-  19: "cierre del día: confiar en Dios, disfrutar a su familia, reírse, la vida es muy divertida y se vive completa; mañana a las 4:30 se vuelve a ganar; soltar el celular",
-};
-async function fraseText() {
-  const h = mx().getUTCHours(); const key = [7, 10, 13, 16, 19].reduce((a, b) => Math.abs(b - h) < Math.abs(a - h) ? b : a);
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  const fallback = "El antojo es débil. Tú no. Sigue.";
-  if (!apiKey) return fallback;
-  const prompt = `Escribe UNA frase motivacional dura en español de México para Alex (37 años, empresario, casado, dos hijas, cree en Dios, está bajando de 80 a 72 kg con gym a las 5:40 am). Tema: ${TEMAS[key]}. Tono: entrenador seco que no deja rajarse, frases cortas que pegan, puede llevar una grosería leve. Confronta al antojo, la flojera y la excusa, nunca a Alex: no lo insultes. Sin cursilería, sin emojis, sin comillas, sin citar autores ni versículos. Máximo 22 palabras. Varía el ángulo (semilla ${Date.now() % 997}). Responde solo la frase.`;
-  try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 120, messages: [{ role: "user", content: prompt }] }) });
-    const j = await r.json(); const t = j?.content?.[0]?.text?.trim(); return t || fallback;
-  } catch { return fallback; }
+const SITE = "https://plan72.alexdelangel.mx";
+const FRASES: Record<string, string[]> = {"7": ["Mientras dormían, tú ya ganaste.", "Disciplina es hacerlo cuando no tienes ganas.", "El día se gana a las 5:40.", "Nadie te va a regalar el cuerpo que quieres.", "Cumpliste. Ahora sostenlo todo el día.", "La motivación se va. La disciplina se queda.", "Cada repetición es un voto por quien quieres ser.", "Hoy no negocias contigo.", "Ya entrenaste. Que la comida no lo tire.", "Sudor primero. Excusas nunca."], "10": ["Nadie va a construir tu empresa por ti.", "Trabaja como si tus hijas te estuvieran viendo.", "Enfoque. El dinero sigue a la disciplina.", "Hambre de crecer, no de pan dulce.", "Factura, entrena, cumple. Repite.", "El que manda en su plato manda en su negocio.", "Hoy se cierra. Mañana se cobra.", "Cero distracciones. Tu familia cuenta contigo.", "Grande en el trabajo, fuerte en el gym.", "La disciplina que te hace bajar es la que te hace crecer."], "13": ["El antojo dura 10 minutos. El orgullo, todo el día.", "Tus triglicéridos no bajan solos.", "Come como quien quiere ver crecer a sus hijas.", "Gracias a Dios por el plato. Respétalo.", "Ese refresco no vale tu salud.", "No rompas la dieta. Rompe el antojo.", "Una mordida no vale una semana.", "Comer bien también es cuidar a tu familia.", "Plato limpio, conciencia limpia.", "Por ellas. Por ti. Por los años que vienen."], "16": ["El pan de la tarde no es hambre. Es costumbre.", "Nomás tantito es como se pierde todo.", "Corta el impulso en seco.", "Un día roto no se compensa.", "Toma agua. Espera 10 minutos. Decide después.", "El antojo grita. Tú mandas.", "La botana no está en el plan.", "Aguanta la tarde. Ahí se gana la semana.", "No te traiciones por una galleta.", "Si no estaba en el plan, no entra."], "19": ["Confía en Dios. Disfruta a tu familia. Descansa.", "Suelta el celular. Abraza a tus hijas.", "La vida es divertida. Vívela completa.", "Hoy cumpliste. Mañana a las 4:30 se vuelve a ganar.", "Gracias a Dios por un día más.", "Ríete, cena ligero, duerme temprano.", "Lo que haces hoy, ellas lo verán mañana.", "Disfruta la noche. Te la ganaste.", "Mañana se vuelve a ganar. Hoy descansa.", "Agradece, disfruta y apaga la pantalla."]};
+function frase() {
+  const n = mx(), h = n.getUTCHours();
+  const key = String([7, 10, 13, 16, 19].reduce((a, b) => Math.abs(b - h) < Math.abs(a - h) ? b : a));
+  const doy = Math.floor((Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) - Date.UTC(n.getUTCFullYear(), 0, 0)) / 864e5);
+  const arr = FRASES[key]; const i = (doy * 3 + Number(key)) % arr.length;
+  return { text: arr[i], image: `${SITE}/img/f/${key}-${i}.png` };
 }
 
-async function sendAll(title: string, body: string, kind: string) {
+async function sendAll(title: string, body: string, kind: string, image?: string) {
   const { pub, priv } = await vapid();
   webpush.setVapidDetails("mailto:plan72@alexdelangel.mx", pub, priv);
   const { data: subs } = await sb.from("push_subs").select("endpoint,user_id,sub");
@@ -76,11 +67,11 @@ async function sendAll(title: string, body: string, kind: string) {
   let sent = 0;
   for (const s of subs || []) {
     users.add(s.user_id);
-    try { await webpush.sendNotification(s.sub, JSON.stringify({ title, body, kind, url: "/" }), { TTL: 3600 * 6, urgency: "high" }); sent++; }
+    try { await webpush.sendNotification(s.sub, JSON.stringify({ title, body, kind, image, url: "/" }), { TTL: 3600 * 6, urgency: "high" }); sent++; }
     catch (e: any) { if (e?.statusCode === 404 || e?.statusCode === 410) await sb.from("push_subs").delete().eq("endpoint", s.endpoint); }
   }
   if (!users.size) { const { data } = await sb.auth.admin.listUsers(); data?.users?.forEach((u) => users.add(u.id)); }
-  for (const u of users) await sb.from("feed").insert({ user_id: u, kind, body: kind === "frase" ? body : title + "\n" + body });
+  for (const u of users) await sb.from("feed").insert({ user_id: u, kind, image, body: kind === "frase" ? body : title + "\n" + body });
   return sent;
 }
 
@@ -89,9 +80,9 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({}));
   if (b.kind === "vapid" || b.kind === "config") return json({ key: (await vapid()).pub, anon: Deno.env.get("SUPABASE_ANON_KEY") });
   if (req.headers.get("x-cron-key") !== (await secret("cron_key"))) return json({ error: "no" }, 401);
-  if (b.kind === "plan") { const t = planText(); return json({ sent: await sendAll(t.title, t.body, "plan") }); }
-  if (b.kind === "frase") { const f = await fraseText(); return json({ sent: await sendAll("Plan 72", f, "frase") }); }
-  if (b.kind === "checkin") { const w = week(mx()); return json({ sent: await sendAll(`Check-in semana ${w}`, "Antes de entrenar: pésate en ayunas, mide tu cintura y tómate la foto con la misma luz. Regístralo en Progreso." + (w === 12 ? " Esta semana repite perfil de lípidos y ácido úrico." : "") + (w === 8 ? " Semana de descarga: mitad de series." : ""), "checkin") }); }
-  if (b.kind === "test") { return json({ sent: await sendAll("Plan 72", "Notificaciones activadas. Mañana a las 4:28 llega tu plan.", "frase") }); }
+  if (b.kind === "plan") { const t = planText(); return json({ sent: await sendAll(t.title, t.body, "plan", `${SITE}/img/d/${mx().getUTCDay()}.png`) }); }
+  if (b.kind === "frase") { const f = frase(); return json({ sent: await sendAll("Plan 72", f.text, "frase", f.image) }); }
+  if (b.kind === "checkin") { const w = week(mx()); return json({ sent: await sendAll(`Check-in semana ${w}`, "Antes de entrenar: pésate en ayunas, mide tu cintura y tómate la foto con la misma luz. Regístralo en Progreso." + (w === 12 ? " Esta semana repite perfil de lípidos y ácido úrico." : "") + (w === 8 ? " Semana de descarga: mitad de series." : ""), "checkin", `${SITE}/img/d/checkin.png`) }); }
+  if (b.kind === "test") { const f = frase(); return json({ sent: await sendAll("Plan 72", f.text, "frase", f.image) }); }
   return json({ error: "kind" }, 400);
 });

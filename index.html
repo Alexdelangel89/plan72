@@ -110,6 +110,7 @@ nav.bar button[aria-selected=true] svg{color:var(--acc)}
 .bar2 i{display:block;height:100%;width:0;border-radius:8px;transition:width .5s ease}
 .frase{background:linear-gradient(135deg,#ff5a1f,#ff8a3d 55%,#ffb547);color:#140600;border:0;position:relative;overflow:hidden}
 .frase::after{content:"";position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;border:22px solid rgba(255,255,255,.18)}
+.frase.img{padding:0;background:#0b0c0e;border:1px solid var(--line)}.frase.img::after,.frase.img .k,.frase.img .q{display:none}.frase img{display:block;width:100%;border-radius:var(--r)}
 .frase .k{font-size:12px;font-weight:800;opacity:.75}
 .frase .q{font-family:"Barlow Condensed";font-weight:800;font-size:30px;line-height:1.05;margin-top:6px;position:relative;z-index:1}
 .gym{display:flex;align-items:center;gap:14px;width:100%;text-align:left}
@@ -181,7 +182,7 @@ nav.bar button[aria-selected=true] svg{color:var(--acc)}
     </div>
   </div>
 
-  <div class="card frase" id="frasecard" hidden><div class="k" id="frasek">FRASE DEL DÍA</div><div class="q" id="fraseq"></div></div>
+  <div class="card frase" id="frasecard" hidden><img id="fraseimg" alt="" hidden><div class="k" id="frasek">FRASE DEL DÍA</div><div class="q" id="fraseq"></div></div>
 
   <button class="card gym" id="gymnow"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12"/></svg></span><span class="sp"><span class="muted">Gym de hoy</span><b id="gymt">Fuerza inferior</b></span><span class="go">›</span></button>
 
@@ -451,9 +452,9 @@ async function loadAll(){
   all={};(ds||[]).forEach(r=>all[r.date]=r.data); cis=cs||[]; renderProg(); render();
 }
 async function loadFeed(){
-  const {data}=await sb.from('feed').select('kind,body,created_at').eq('kind','frase').order('created_at',{ascending:false}).limit(1);
+  const {data}=await sb.from('feed').select('kind,body,image,created_at').eq('kind','frase').order('created_at',{ascending:false}).limit(1);
   const f=data&&data[0];
-  if(f){$('frasecard').hidden=false;$('fraseq').textContent=f.body;const h=new Date(f.created_at);$('frasek').textContent='FRASE · '+h.toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'})}
+  if(f){$('frasecard').hidden=false;$('fraseq').textContent=f.body;const im=$('fraseimg');if(f.image&&/^https:\/\/plan72\.alexdelangel\.mx\//.test(f.image)){im.src=f.image;im.hidden=false;$('frasecard').classList.add('img')}else{im.hidden=true;$('frasecard').classList.remove('img')}const h=new Date(f.created_at);$('frasek').textContent='FRASE · '+h.toLocaleTimeString('es-MX',{hour:'numeric',minute:'2-digit'})}
   else{$('frasecard').hidden=false;$('fraseq').textContent='El antojo dura 10 minutos. El orgullo de cumplir, todo el día.';$('frasek').textContent='FRASE DEL DÍA'}
 }
 let toastT;function toast(m){let t=$('toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#24282d;border:1px solid #2a2e34;padding:12px 16px;border-radius:14px;font-size:14px;z-index:40;max-width:90vw';document.body.appendChild(t)}t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
@@ -626,6 +627,7 @@ function b64u(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,
 async function pushState(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)){$('pushst').textContent=isIOS()&&!isStandalone()?'En iPhone: primero instálala en tu pantalla de inicio (abajo) y ábrela desde el ícono.':'Este navegador no soporta notificaciones.';$('pushgo').hidden=true;return}
   const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+  if(!s&&Notification.permission==='granted'&&cfg&&cfg.key){try{s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(cfg.key)})}catch(e){}}
   if(s&&Notification.permission==='granted'){
     try{const cur=s.options&&s.options.applicationServerKey?btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):null;
       if(cfg&&cfg.key&&cur!==cfg.key){await s.unsubscribe();s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(cfg.key)})}

@@ -11,6 +11,8 @@ self.addEventListener('push', (e) => {
     badge: '/badge-96.png',
     tag: d.kind || 'p72',
     renotify: true,
+    image: d.image || undefined,
+    vibrate: [120, 60, 120],
     data: { url: d.url || '/' }
   }));
 });
