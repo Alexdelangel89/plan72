@@ -215,7 +215,15 @@ nav.bar button[aria-selected=true] svg{color:var(--acc)}
 
   <div class="card"><h2>Lo de hoy</h2><ul class="list" id="today"></ul><p class="muted" id="empty">Todavía no registras nada.</p></div>
 
-  <div class="card"><h2>¿Fallaste hoy?</h2><p class="sub">Sin drama: anota qué pasó para cortar el patrón.</p><div class="chips" id="whys"></div><textarea class="field" id="wnote" placeholder="Qué pasó y qué harás distinto" style="margin-top:12px"></textarea></div>
+  <div class="card" id="failcard">
+    <button class="gym" id="fopen" type="button"><span class="ic" style="background:rgba(255,77,77,.12);color:#ff7a6b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span><span class="sp"><span class="muted" id="fsub">Solo si te pasó</span><b id="ftitle">¿Rompiste el plan hoy?</b></span><span class="go" id="farrow">›</span></button>
+    <div id="fbody" hidden style="margin-top:14px">
+      <p class="sub">¿Qué pasó? Marca uno o varios.</p>
+      <div class="chips" id="whys"></div>
+      <textarea class="field" id="wnote" placeholder="Qué pasó y qué harás distinto la próxima vez (opcional)" style="margin-top:12px"></textarea>
+      <div class="row" style="margin-top:12px"><button class="btn" id="fsave" type="button">Guardar</button><button class="btn ghost" id="fcancel" type="button">Cancelar</button><span class="muted" id="fmsg"></span></div>
+    </div>
+  </div>
 </section>
 
 <!-- GYM -->
@@ -402,7 +410,7 @@ const blank=()=>({peso:null,pasos:null,sueno:null,agua:0,items:[],ex:{},falla:{r
 const tot=it=>it.reduce((a,x)=>({k:a.k+(+x.k||0),p:a.p+(+x.p||0),c:a.c+(+x.c||0),g:a.g+(+x.g||0)}),{k:0,p:0,c:0,g:0});
 const isOk=d=>{const t=tot(d.items||[]);return t.k>=KT*.9&&t.k<=KT*1.1&&t.p>=PT*.9};
 
-let sb=null, user=null, cfg=null, cur=ymd(new Date()), day=blank(), loaded=false, all={}, cis=[], saveT=null, segSel='Desayuno', streak=0, hist=[], asking=false;
+let fdraft={r:[],nota:''}, sb=null, user=null, cfg=null, cur=ymd(new Date()), day=blank(), loaded=false, all={}, cis=[], saveT=null, segSel='Desayuno', streak=0, hist=[], asking=false;
 
 /* ---------- boot ---------- */
 async function getCfg(){
@@ -483,8 +491,12 @@ function render(){
   $('today').innerHTML=day.items.map((x,i)=>'<li><div class="n">'+esc(x.n)+'<small>'+(x.src==='ia'?'Calculado por Claude · ':'')+Math.round(+x.p||0)+' g prot</small></div><span class="k">'+Math.round(+x.k||0)+' kcal</span><button class="x" data-del="'+i+'" aria-label="Quitar">×</button></li>').join('');
   $('empty').hidden=day.items.length>0;
   const f=day.falla||{r:[]};
-  $('whys').innerHTML=WHYS.map((w,i)=>'<button class="chip'+((f.r||[]).includes(w)?' on':'')+'" data-w="'+i+'">'+esc(w)+'</button>').join('');
-  if(document.activeElement!==$('wnote'))$('wnote').value=f.nota||'';
+  const has=(f.r||[]).length||f.nota;
+  $('ftitle').textContent=has?'Anotado: '+((f.r||[]).join(', ')||'nota'):'¿Rompiste el plan hoy?';
+  $('fsub').textContent=has?'Toca para editar':'Solo si te pasó';
+  if($('fbody').hidden){fdraft={r:[...(f.r||[])],nota:f.nota||''}}
+  $('whys').innerHTML=WHYS.map((w,i)=>'<button type="button" class="chip'+(fdraft.r.includes(w)?' on':'')+'" data-w="'+i+'">'+esc(w)+'</button>').join('');
+  if(document.activeElement!==$('wnote'))$('wnote').value=fdraft.nota||'';
   renderWO();
 }
 
@@ -564,8 +576,11 @@ $('meals').addEventListener('click',e=>{const b=e.target.closest('.meal');if(!b|
   render();save()});
 $('today').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b||!loaded)return;day.items.splice(+b.dataset.del,1);render();save()});
 $('wolist').addEventListener('change',e=>{const i=e.target.dataset.ex;if(i==null||!loaded)return;day.ex[i]=e.target.checked;renderWO();save()});
-$('whys').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b||!loaded)return;const w=WHYS[+b.dataset.w];day.falla=day.falla||{r:[],nota:''};day.falla.r=day.falla.r||[];const i=day.falla.r.indexOf(w);if(i>=0)day.falla.r.splice(i,1);else day.falla.r.push(w);render();save()});
-$('wnote').addEventListener('input',e=>{if(!loaded)return;day.falla=day.falla||{r:[]};day.falla.nota=e.target.value.slice(0,1000);save()});
+$('fopen').onclick=()=>{const open=$('fbody').hidden;$('fbody').hidden=!open;$('farrow').textContent=open?'⌄':'›';$('fmsg').textContent='';if(open)render()};
+$('fcancel').onclick=()=>{$('fbody').hidden=true;$('farrow').textContent='›';render()};
+$('whys').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;const w=WHYS[+b.dataset.w];const i=fdraft.r.indexOf(w);if(i>=0)fdraft.r.splice(i,1);else fdraft.r.push(w);b.classList.toggle('on')});
+$('wnote').addEventListener('input',e=>{fdraft.nota=e.target.value.slice(0,1000)});
+$('fsave').onclick=()=>{if(!loaded)return;day.falla={r:[...fdraft.r],nota:fdraft.nota.trim()};save();$('fbody').hidden=true;$('farrow').textContent='›';render();toast((day.falla.r.length||day.falla.nota)?'Guardado. Mañana se corta el patrón.':'Listo, sin fallas hoy.')};
 $('madd').onclick=()=>{if(!loaded)return;const n=$('mn').value.trim(),k=+$('mk').value,p=+$('mp').value||0;if(!n||!k)return;day.items.push({n,k,p,c:0,g:0,src:'manual'});$('mn').value=$('mk').value=$('mp').value='';render();save()};
 
 /* image helper: shrink to 1024 px JPEG base64 */
