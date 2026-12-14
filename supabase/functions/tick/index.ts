@@ -79,6 +79,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const b = await req.json().catch(() => ({}));
   if (b.kind === "vapid" || b.kind === "config") return json({ key: (await vapid()).pub, anon: Deno.env.get("SUPABASE_ANON_KEY") });
+  if (b.kind === "selftest") {
+    const jwt = (req.headers.get("Authorization") || "").replace("Bearer ", "");
+    const { data: { user } } = await sb.auth.getUser(jwt);
+    if (!user) return json({ error: "Inicia sesión" }, 401);
+    const { pub, priv } = await vapid(); webpush.setVapidDetails("mailto:plan72@alexdelangel.mx", pub, priv);
+    const { data: subs } = await sb.from("push_subs").select("endpoint,sub").eq("user_id", user.id);
+    const f = frase(); let sent = 0; const errs: string[] = [];
+    for (const s of subs || []) {
+      try { await webpush.sendNotification(s.sub, JSON.stringify({ title: "Plan 72", body: f.text, kind: "frase", image: f.image, url: "/" }), { TTL: 600, urgency: "high" }); sent++; }
+      catch (e: any) { errs.push(String(e?.statusCode || e?.message || e)); if (e?.statusCode === 404 || e?.statusCode === 410) await sb.from("push_subs").delete().eq("endpoint", s.endpoint); }
+    }
+    return json({ sent, subs: (subs || []).length, errs });
+  }
   if (req.headers.get("x-cron-key") !== (await secret("cron_key"))) return json({ error: "no" }, 401);
   if (b.kind === "plan") { const t = planText(); return json({ sent: await sendAll(t.title, t.body, "plan", `${SITE}/img/d/${mx().getUTCDay()}.png`) }); }
   if (b.kind === "frase") { const f = frase(); return json({ sent: await sendAll("Plan 72", f.text, "frase", f.image) }); }

@@ -635,15 +635,20 @@ async function pushState(){
   else if(Notification.permission==='denied'){$('pushst').textContent='Bloqueadas. Actívalas en los ajustes del celular para Plan 72.';$('pushgo').hidden=true}
 }
 $('pushgo').onclick=async()=>{
-  if($('pushgo').dataset.on){const reg=await navigator.serviceWorker.ready;reg.showNotification('Plan 72',{body:'Así te van a llegar. Mañana 4:28 am: tu plan.',icon:'/icon-192.png',badge:'/badge-96.png'});return}
   try{
     const perm=await Notification.requestPermission(); if(perm!=='granted'){pushState();return}
-    const reg=await navigator.serviceWorker.ready; const key=(cfg&&cfg.key)||(await fetchCfg()).key;
-    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
-    const j=sub.toJSON(); const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,sub:j}); if(error)throw error;
-    reg.showNotification('Plan 72',{body:'Notificaciones activadas. Mañana 4:28 am llega tu plan.',icon:'/icon-192.png',badge:'/badge-96.png'});
-    pushState();
-  }catch(e){toast('No se pudieron activar. Intenta de nuevo.')}
+    $('pushgo').disabled=true;$('pushst').textContent='Registrando este celular…';
+    const reg=await navigator.serviceWorker.ready; cfg=await fetchCfg();
+    let sub=await reg.pushManager.getSubscription();
+    if(sub){const k=sub.options&&sub.options.applicationServerKey?btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):null;if(k!==cfg.key){await sub.unsubscribe();sub=null}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(cfg.key)});
+    const j=sub.toJSON(); const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,sub:j}); if(error)throw new Error('No se guardó tu celular: '+error.message);
+    const {data:{session}}=await sb.auth.getSession();
+    const r=await fetch(FN+'tick',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+session.access_token},body:'{"kind":"selftest"}'}).then(r=>r.json());
+    if(r.sent>0){$('pushst').textContent='Activadas. Te acabo de mandar una de prueba desde el servidor.';$('pushgo').textContent='Probar otra vez'}
+    else throw new Error('El servidor no pudo enviarla'+(r.errs&&r.errs.length?' ('+r.errs.join(', ')+')':'')+'.');
+  }catch(e){$('pushst').textContent=e.message||'No se pudieron activar. Intenta de nuevo.'}
+  $('pushgo').disabled=false;
 };
 function installTxt(){
   if(isStandalone()){$('instrow').hidden=true;return}
